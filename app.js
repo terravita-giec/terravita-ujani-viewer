@@ -1258,146 +1258,65 @@ function initializeMap() {
 
 
 
-/* =========================================================
-   21. GEOJSON LOADER
-========================================================= */
 
-async function loadGeoJSON(path, style) {
+/* 21. CESIUM GEOJSON LOADING */
 
-  try {
-
-    const response = await fetch(path);
-
-    if (!response.ok) {
-      return null;
+async function loadGeoJSON(path, style = {}) {
+    if (!map) {
+        console.warn("Cesium viewer is not initialized.");
+        return null;
     }
 
-    const geojson = await response.json();
+    try {
+        const dataSource = await Cesium.GeoJsonDataSource.load(path, {
+            clampToGround: true,
+            stroke: style.color || Cesium.Color.CYAN,
+            fill: style.fillColor ||
+                Cesium.Color.CYAN.withAlpha(0.20),
+            strokeWidth: style.weight || 2
+        });
 
-    return L.geoJSON(geojson, {
+        await map.dataSources.add(dataSource);
 
-      style,
+        return dataSource;
 
-      onEachFeature: (feature, layer) => {
-
-        const properties = feature.properties || {};
-
-        const label =
-          properties.month ||
-          properties.date ||
-          properties.name ||
-          "Study area feature";
-
-        layer.bindPopup(String(label));
-
-      }
-
-    });
-
-  } catch (error) {
-
-    console.info(`Optional layer unavailable: ${path}`);
-
-    return null;
-
-  }
-
+    } catch (error) {
+        console.error("Unable to load GeoJSON:", path, error);
+        return null;
+    }
 }
-
 
 async function loadOptionalGeoJSON() {
+    if (!map) return;
 
-  if (!map) return;
+    // Load study area boundary
+    studyAreaLayer = await loadGeoJSON(
+        CONFIG.geo.studyArea,
+        {
+            color: Cesium.Color.YELLOW,
+            fillColor: Cesium.Color.YELLOW.withAlpha(0.05),
+            weight: 2
+        }
+    );
 
-  studyAreaLayer = await loadGeoJSON(
+    // Load existing water extent polygons
+    waterPolygonLayer = await loadGeoJSON(
+        CONFIG.geo.waterPolygons,
+        {
+            color: Cesium.Color.CYAN,
+            fillColor: Cesium.Color.CYAN.withAlpha(0.35),
+            weight: 2
+        }
+    );
 
-    CONFIG.geo.studyArea,
-
-    {
-
-      color: CONFIG.colors.teal,
-
-      weight: 2,
-
-      fillColor: CONFIG.colors.teal,
-
-      fillOpacity: 0.08
-
+    // Zoom to loaded study area, if available
+    if (studyAreaLayer) {
+        await map.flyTo(studyAreaLayer, {
+            duration: 2
+        });
     }
-
-  );
-
-  waterPolygonLayer = await loadGeoJSON(
-
-    CONFIG.geo.waterPolygons,
-
-    {
-
-      color: CONFIG.colors.blue,
-
-      weight: 1.5,
-
-      fillColor: CONFIG.colors.blue,
-
-      fillOpacity: 0.35
-
-    }
-
-  );
-
-  const overlays = {};
-
-  if (studyAreaLayer) {
-
-    studyAreaLayer.addTo(map);
-
-    overlays["Study area"] = studyAreaLayer;
-
-  }
-
-  if (waterPolygonLayer) {
-
-    waterPolygonLayer.addTo(map);
-
-    overlays["Water extent polygons"] = waterPolygonLayer;
-
-  }
-
-  if (Object.keys(overlays).length) {
-
-    L.control.layers(null, overlays, {
-
-      collapsed: true
-
-    }).addTo(map);
-
-  }
-
-  const combinedLayers = [
-
-    studyAreaLayer,
-
-    waterPolygonLayer
-
-  ].filter(Boolean);
-
-  if (combinedLayers.length) {
-
-    const group = L.featureGroup(combinedLayers);
-
-    const bounds = group.getBounds();
-
-    if (bounds.isValid()) {
-
-      map.fitBounds(bounds, {
-        padding: [20, 20]
-      });
-
-    }
-
-  }
-
 }
+
 
 
 /* =========================================================
