@@ -1,553 +1,995 @@
-/* ==========================================================================
-   TerraVita AquaTwin — Ujani Reservoir Digital Twin (app.js)
-   ========================================================================== */
+/* =========================================================
+   TerraVita AquaTwin · Ujani Reservoir viewer
+   app.js
 
-const twinConfig = {
-  files: {
-    waterMonthly: "data/water_extent_monthly.csv",
-    twinBaseline: "data/twin_baseline.csv",
-    forecast6m: "data/forecast_6month.csv",
-    studyAreaGeoJson: "geo/study_area.geojson",
-    waterPolygonsGeoJson: "geo/water_extent_polygons.geojson"
-  },
-  defaultCenter: [18.07, 75.12], // Approximate Ujani Reservoir area, Maharashtra
-  defaultZoom: 10
-};
+   Loads four CSV files and two GeoJSON files, then renders:
+   - hero figures
+   - observed water-extent chart, statistics and coverage
+   - six-month forecast chart and summary
+   - water-balance chart and table
+   - 3D reservoir map (CesiumJS) with layer and month controls
 
-const twinAppState = {
-  waterRows: [],
-  baselineRows: [],
-  forecastRows: [],
-  selectedYear: "all",
-  activeMode: "baseline",
-  leafletMap: null,
-  leafletLayers: {
-    studyArea: null,
-    waterPolygons: null
-  },
-  cesiumViewer: null,
-  charts: {
-    water: null,
-    forecast: null
+   Missing values stay null, so charts show gaps, not zeros.
+   ========================================================= */
+
+(() => {
+  "use strict";
+
+
+  /* 1. Configuration
+     ========================================================= */
+
+  const FILES = {
+    water: "data/water_extent_monthly.csv",
+    forecast: "data/forecast_6month.csv",
+    baseline: "data/twin_baseline.csv",
+    studyArea: "geo/study_area.geojson",
+    polygons: "geo/water_extent_polygons.geojson"
+  };
+
+  const RESERVOIR = {
+    name: "Ujani Reservoir",
+    lat: 18.07,
+    lng: 75.11,
+    viewHeight: 60000
+  };
+
+  const COLORS = {
+    s2: "#0e7c72",
+    s1: "#6b5b95",
+    combined: "#1d4e6b",
+    combinedFill: "rgba(29, 78, 107, 0.10)",
+    forecast: "#a86f12",
+    inflow: "rgba(14, 124, 114, 0.38)",
+    storage: "#1d4e6b",
+    release: "#6d7d86",
+    grid: "rgba(20, 33, 43, 0.08)",
+    tick: "#4b5b64",
+    ink: "#14212b",
+    paper: "#f4f6f5"
+  };
+
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  const REDUCE_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+
+  /* 2. State
+     ========================================================= */
+
+  const state = {
+    water: [],
+    forecast: [],
+    baseline: [],
+    series: "compare",    // compare | combined | s2 | s1
+    year: "all",
+    month: null,          // selected water-extent polygon month, "YYYY-MM"
+    monthAreas: {}
+  };
+
+  const charts = {};
+
+  let viewer = null;
+  let studyLayer = null;
+  let polygonLayer = null;
+  let studyRectangle = null;
+
+
+  /* 3. DOM and formatting helpers
+     ========================================================= */
+
+  const $ = selector => document.querySelector(selector);
+  const $$ = selector => Array.from(document.querySelectorAll(selector));
+
+  function setText(id, text) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = text;
   }
-};
 
-/* --------------------------------------------------------------------------
-   Helpers
-   -------------------------------------------------------------------------- */
-function showToast(message) {
-  const toastEl = document.getElementById("toast");
-  if (!toastEl) return;
-  toastEl.textContent = message;
-  toastEl.classList.add("show");
-  clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => {
-    toastEl.classList.remove("show");
-  }, 3200);
-}
-
-function setText(id, value) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = value;
-}
-
-function setWidth(id, pct) {
-  const el = document.getElementById(id);
-  if (el) {
-    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-    el.style.width = `${clamped}%`;
-  }
-}
-
-function toNum(val) {
-  if (val === null || val === undefined) return null;
-  const cleaned = String(val).trim();
-  if (!cleaned || cleaned.toLowerCase() === "na" || cleaned.toLowerCase() === "nan" || cleaned === "-") {
-    return null;
-  }
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : null;
-}
-
-function pickField(row, candidates) {
-  if (!row) return undefined;
-  const keys = Object.keys(row);
-  for (const cand of candidates) {
-    if (row[cand] !== undefined) return row[cand];
-    const match = keys.find((k) => k.trim().toLowerCase() === cand.toLowerCase());
-    if (match) return row[match];
-  }
-  return undefined;
-}
-
-function parseCsvFile(url) {
-  return new Promise((resolve) => {
-    if (typeof Papa === "undefined") {
-      resolve([]);
-      return;
+  function setBar(id, percent) {
+    const element = document.getElementById(id);
+    if (element) {
+      const safe = Math.max(0, Math.min(100, percent));
+      element.style.width = `${safe}%`;
     }
-    Papa.parse(url, {
-      download: true,
+  }
+
+  function notify(message) {
+    const box = document.getElementById("notice");
+    if (!box) return;
+    box.textContent = message;
+    box.hidden = false;
+  }
+
+  function showMapMessage(message) {
+    const box = document.getElementById("mapMessage");
+    if (!box) return;
+    box.textContent = message;
+    box.hidden = false;
+  }
+
+  function parseYearMonth(value) {
+    const match = /^(\d{4})-(\d{2})/.exec(String(value ?? "").trim());
+    if (!match) return null;
+    const month = Number(match[2]);
+    if (month < 1 || month > 12) return null;
+    return { year: Number(match[1]), month };
+  }
+
+  function keyOf(ym) {
+    return `${ym.year}-${String(ym.month).padStart(2, "0")}`;
+  }
+
+  function labelOf(ym) {
+    return `${MONTHS[ym.month - 1]} ${ym.year}`;
+  }
+
+  function labelFromKey(key) {
+    const ym = parseYearMonth(key);
+    return ym ? labelOf(ym) : key;
+  }
+
+  function toNumber(value) {
+    if (value === null || value === undefined) return null;
+    const text = String(value).trim();
+    if (text === "") return null;
+    const number = Number(text);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function format(value, digits = 2) {
+    if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+    return value.toLocaleString("en-GB", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    });
+  }
+
+  function formatSigned(value, digits = 2) {
+    if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+    const sign = value < 0 ? "−" : value > 0 ? "+" : "";
+    return `${sign}${format(Math.abs(value), digits)}`;
+  }
+
+  function summarise(values) {
+    const clean = values.filter(value => value !== null && Number.isFinite(value));
+    if (!clean.length) return null;
+    const total = clean.reduce((sum, value) => sum + value, 0);
+    return {
+      min: Math.min(...clean),
+      max: Math.max(...clean),
+      mean: total / clean.length,
+      count: clean.length
+    };
+  }
+
+
+  /* 4. Loading
+     ========================================================= */
+
+  async function fetchText(url) {
+    const response = await fetch(url, { cache: "no-cache" });
+    if (!response.ok) {
+      throw new Error(`${url} returned HTTP ${response.status}`);
+    }
+    return response.text();
+  }
+
+  async function loadCSV(url) {
+    if (!window.Papa) {
+      throw new Error("PapaParse did not load.");
+    }
+    const text = await fetchText(url);
+    const parsed = Papa.parse(text, {
       header: true,
       skipEmptyLines: true,
-      complete: (results) => resolve(Array.isArray(results.data) ? results.data : []),
-      error: () => resolve([])
+      transformHeader: header => header.trim()
     });
-  });
-}
-
-async function fetchJsonSafe(url) {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
-/* --------------------------------------------------------------------------
-   Navigation & Responsive Sidebar
-   -------------------------------------------------------------------------- */
-function initNavigation() {
-  const menuBtn = document.getElementById("menuBtn");
-  const sidebar = document.getElementById("sidebar");
-
-  if (menuBtn && sidebar) {
-    menuBtn.addEventListener("click", () => {
-      const isOpen = sidebar.classList.toggle("open");
-      menuBtn.setAttribute("aria-expanded", String(isOpen));
-      resizeMaps();
-    });
-  }
-
-  const navLinks = document.querySelectorAll(".nav-link");
-  navLinks.forEach((link) => {
-    link.addEventListener("click", () => {
-      navLinks.forEach((l) => l.classList.remove("active"));
-      link.classList.add("active");
-      if (sidebar && sidebar.classList.contains("open")) {
-        sidebar.classList.remove("open");
-        if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
-      }
-    });
-  });
-
-  window.addEventListener("resize", () => {
-    clearTimeout(initNavigation._rt);
-    initNavigation._rt = setTimeout(resizeMaps, 150);
-  });
-}
-
-function resizeMaps() {
-  if (twinAppState.leafletMap) {
-    twinAppState.leafletMap.invalidateSize();
-  }
-  if (twinAppState.cesiumViewer && typeof twinAppState.cesiumViewer.resize === "function") {
-    twinAppState.cesiumViewer.resize();
-  }
-}
-
-/* --------------------------------------------------------------------------
-   Snapshot KPIs, Coverage Bars & Twin Inspector Sync
-   -------------------------------------------------------------------------- */
-function renderSnapshotAndCoverage() {
-  const rows = twinAppState.waterRows;
-  const baseline = twinAppState.baselineRows;
-
-  let s2ImageSum = 0;
-  let s1ImageSum = 0;
-  let s2ValidMonths = 0;
-  let s1ValidMonths = 0;
-
-  rows.forEach((r) => {
-    const s2Count = toNum(pickField(r, ["s2_count", "sentinel2_count", "s2_images", "s2_scenes"]));
-    const s1Count = toNum(pickField(r, ["s1_count", "sentinel1_count", "s1_images", "s1_scenes"]));
-    const s2Area = toNum(pickField(r, ["s2_area_km2", "s2_area", "sentinel2_km2", "s2_km2", "s2"]));
-    const s1Area = toNum(pickField(r, ["s1_area_km2", "s1_area", "sentinel1_km2", "s1_km2", "s1"]));
-
-    if (s2Count !== null) s2ImageSum += s2Count;
-    if (s1Count !== null) s1ImageSum += s1Count;
-    if (s2Area !== null || (s2Count !== null && s2Count > 0)) s2ValidMonths += 1;
-    if (s1Area !== null || (s1Count !== null && s1Count > 0)) s1ValidMonths += 1;
-  });
-
-  const totalMonths = rows.length || 48;
-  const s2Pct = rows.length ? Math.round((s2ValidMonths / totalMonths) * 100) : 0;
-  const s1Pct = rows.length ? Math.round((s1ValidMonths / totalMonths) * 100) : 0;
-
-  setText("s2Images", s2ImageSum > 0 ? s2ImageSum.toLocaleString() : `${s2ValidMonths} mo`);
-  setText("s1Images", s1ImageSum > 0 ? s1ImageSum.toLocaleString() : `${s1ValidMonths} mo`);
-  setText("monthCount", rows.length ? String(rows.length) : "—");
-
-  // Baseline end volume
-  let endVolumeText = "—";
-  if (baseline.length > 0) {
-    const lastRow = baseline[baseline.length - 1];
-    const vol = toNum(pickField(lastRow, ["volume_mcm", "Volume (MCM)", "volume", "storage_mcm"]));
-    if (vol !== null) {
-      endVolumeText = `${vol.toFixed(1)} MCM`;
+    if (parsed.errors && parsed.errors.length) {
+      console.warn(`CSV warnings in ${url}:`, parsed.errors);
     }
-  }
-  setText("endVolume", endVolumeText);
-
-  // Sync coverage labels & bars across Spatial and Digital Twin Inspector
-  const s2Label = rows.length ? `${s2Pct}% (${s2ValidMonths}/${totalMonths} mo)` : "—";
-  const s1Label = rows.length ? `${s1Pct}% (${s1ValidMonths}/${totalMonths} mo)` : "—";
-
-  setText("s2Coverage", s2Label);
-  setText("s1Coverage", s1Label);
-  setWidth("s2CoverageBar", s2Pct);
-  setWidth("s1CoverageBar", s1Pct);
-
-  setText("twinS2Coverage", s2Label);
-  setText("twinS1Coverage", s1Label);
-  setWidth("twinS2CoverageBar", s2Pct);
-  setWidth("twinS1CoverageBar", s1Pct);
-
-  setText("twinStateLabel", baseline.length ? "Baseline Loaded" : "Awaiting Data");
-}
-
-/* --------------------------------------------------------------------------
-   Water Extent Chart (with Gap Preservation & Year Filter)
-   -------------------------------------------------------------------------- */
-function getFilteredWaterRows() {
-  if (twinAppState.selectedYear === "all") return twinAppState.waterRows;
-  return twinAppState.waterRows.filter((r) => {
-    const label = String(pickField(r, ["month", "date", "year_month", "period"]) || "");
-    return label.startsWith(twinAppState.selectedYear);
-  });
-}
-
-function renderWaterChart() {
-  const canvas = document.getElementById("waterChart");
-  if (!canvas || typeof Chart === "undefined") return;
-
-  const filtered = getFilteredWaterRows();
-  const labels = filtered.map((r, idx) =>
-    String(pickField(r, ["month", "date", "year_month", "period"]) || `M${idx + 1}`)
-  );
-
-  // Preserve missing values as null so Chart.js shows gaps rather than interpolating
-  const s2Series = filtered.map((r) =>
-    toNum(pickField(r, ["s2_area_km2", "s2_area", "sentinel2_km2", "s2_km2", "s2", "area_s2"]))
-  );
-  const s1Series = filtered.map((r) =>
-    toNum(pickField(r, ["s1_area_km2", "s1_area", "sentinel1_km2", "s1_km2", "s1", "area_s1"]))
-  );
-
-  setText(
-    "waterRange",
-    labels.length
-      ? `Showing ${labels.length} monthly records (${labels[0]} – ${labels[labels.length - 1]})`
-      : "No records available for selected filter"
-  );
-
-  if (twinAppState.charts.water) {
-    twinAppState.charts.water.destroy();
+    return parsed.data;
   }
 
-  twinAppState.charts.water = new Chart(canvas.getContext("2d"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        {
-          label: "Sentinel-2 (km²)",
-          data: s2Series,
-          borderColor: "#14b8a6",
-          backgroundColor: "rgba(20, 184, 166, 0.14)",
-          borderWidth: 2,
-          pointRadius: 2.5,
-          spanGaps: false,
-          tension: 0.25
-        },
-        {
-          label: "Sentinel-1 (km²)",
-          data: s1Series,
-          borderColor: "#38bdf8",
-          backgroundColor: "rgba(56, 189, 248, 0.14)",
-          borderWidth: 2,
-          pointRadius: 2.5,
-          spanGaps: false,
-          tension: 0.25
-        }
-      ]
-    },
-    options: {
+  async function loadJSON(url) {
+    return JSON.parse(await fetchText(url));
+  }
+
+
+  /* 5. Normalising the data
+     ========================================================= */
+
+  function normaliseWater(rows) {
+    return rows
+      .map(row => {
+        const ym = parseYearMonth(row.month || row.date);
+        if (!ym) return null;
+        return {
+          key: keyOf(ym),
+          label: labelOf(ym),
+          year: ym.year,
+          combined: toNumber(row.water_km2),
+          s2: toNumber(row.s2_water_km2),
+          s1: toNumber(row.s1_water_km2)
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+
+  function normaliseForecast(rows) {
+    return rows
+      .map(row => {
+        const ym = parseYearMonth(row.date);
+        const value = toNumber(row.water_km2_forecast);
+        if (!ym || value === null) return null;
+        return { key: keyOf(ym), label: labelOf(ym), value };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+
+  function normaliseBaseline(rows) {
+    return rows
+      .map(row => {
+        const ym = parseYearMonth(row.date);
+        if (!ym) return null;
+        return {
+          key: keyOf(ym),
+          label: labelOf(ym),
+          rain: toNumber(row.rain_mm),
+          inflow: toNumber(row.inflow_mcm),
+          release: toNumber(row.release_mcm),
+          evap: toNumber(row.evap_mcm),
+          volume: toNumber(row.volume_mcm),
+          percent: toNumber(row.percent_full)
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+
+
+  /* 6. Chart helpers
+     ========================================================= */
+
+  function setupChartDefaults() {
+    if (!window.Chart) return;
+    Chart.defaults.font.family = '"Atkinson Hyperlegible", system-ui, sans-serif';
+    Chart.defaults.font.size = 13;
+    Chart.defaults.color = COLORS.tick;
+    Chart.defaults.animation = REDUCE_MOTION ? false : { duration: 650 };
+  }
+
+  function upsertChart(name, canvasId, config) {
+    if (!window.Chart) return null;
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return null;
+    if (charts[name]) charts[name].destroy();
+    charts[name] = new Chart(canvas, config);
+    return charts[name];
+  }
+
+  function baseOptions(yTitle) {
+    return {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
       plugins: {
-        legend: { display: false }
-      },
-      scales: {
-        x: {
-          ticks: { color: "#94a3b8", maxTicksLimit: 12 },
-          grid: { color: "rgba(148, 163, 184, 0.1)" }
-        },
-        y: {
-          title: { display: true, text: "Surface Area (km²)", color: "#94a3b8" },
-          ticks: { color: "#94a3b8" },
-          grid: { color: "rgba(148, 163, 184, 0.1)" }
-        }
-      }
-    }
-  });
-}
-
-function initYearFilter() {
-  const selectEl = document.getElementById("yearFilter");
-  if (!selectEl) return;
-  selectEl.addEventListener("change", (e) => {
-    twinAppState.selectedYear = e.target.value;
-    renderWaterChart();
-  });
-}
-
-/* --------------------------------------------------------------------------
-   Six-Month Forecast Summary & Chart
-   -------------------------------------------------------------------------- */
-function renderForecastSection() {
-  const rows = twinAppState.forecastRows;
-  const canvas = document.getElementById("forecastChart");
-
-  const labels = rows.map((r, i) =>
-    String(pickField(r, ["month", "date", "horizon", "step"]) || `Month ${i + 1}`)
-  );
-  const values = rows.map((r) =>
-    toNum(pickField(r, ["forecast_area_km2", "forecast_km2", "predicted_km2", "area_km2", "forecast", "value"]))
-  );
-  const validNums = values.filter((v) => v !== null);
-
-  if (validNums.length > 0) {
-    const startVal = validNums[0];
-    const endVal = validNums[validNums.length - 1];
-    const deltaVal = endVal - startVal;
-    const sign = deltaVal > 0 ? "+" : "";
-
-    setText("forecastStart", `${startVal.toFixed(1)} km²`);
-    setText("forecastEnd", `${endVal.toFixed(1)} km²`);
-    setText("forecastChange", `${sign}${deltaVal.toFixed(1)} km²`);
-  } else {
-    setText("forecastStart", "—");
-    setText("forecastEnd", "—");
-    setText("forecastChange", "—");
-  }
-
-  if (!canvas || typeof Chart === "undefined" || labels.length === 0) return;
-
-  if (twinAppState.charts.forecast) {
-    twinAppState.charts.forecast.destroy();
-  }
-
-  twinAppState.charts.forecast = new Chart(canvas.getContext("2d"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        {
-          label: "Projected Water Extent (km²)",
-          data: values,
-          borderColor: "#f59e0b",
-          backgroundColor: "rgba(245, 158, 11, 0.16)",
-          borderWidth: 2.5,
-          pointRadius: 4,
-          fill: true,
-          spanGaps: false,
-          tension: 0.25
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
         legend: {
-          labels: { color: "#cbd5e1" }
+          position: "top",
+          align: "start",
+          labels: {
+            usePointStyle: true,
+            pointStyle: "line",
+            boxWidth: 28,
+            boxHeight: 2,
+            padding: 18,
+            color: COLORS.ink
+          }
+        },
+        tooltip: {
+          backgroundColor: COLORS.ink,
+          titleColor: "#ffffff",
+          bodyColor: COLORS.paper,
+          padding: 12,
+          cornerRadius: 2,
+          boxPadding: 4,
+          filter: item => item.parsed.y !== null
         }
       },
       scales: {
         x: {
-          ticks: { color: "#94a3b8" },
-          grid: { color: "rgba(148, 163, 184, 0.1)" }
+          grid: { display: false },
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }
         },
         y: {
-          title: { display: true, text: "Predicted Area (km²)", color: "#94a3b8" },
-          ticks: { color: "#94a3b8" },
-          grid: { color: "rgba(148, 163, 184, 0.1)" }
+          beginAtZero: true,
+          border: { display: false },
+          grid: { color: COLORS.grid },
+          title: { display: Boolean(yTitle), text: yTitle, color: COLORS.tick }
         }
       }
-    }
-  });
-}
-
-/* --------------------------------------------------------------------------
-   Six-Month Digital Twin Baseline Table
-   -------------------------------------------------------------------------- */
-function renderBaselineTable() {
-  const tbody = document.getElementById("baselineTable");
-  if (!tbody) return;
-
-  const rows = twinAppState.baselineRows;
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="7">No baseline records found in twin_baseline.csv.</td></tr>`;
-    return;
+    };
   }
 
-  const fmt = (v, dec = 1) => (v === null ? "—" : v.toFixed(dec));
-
-  tbody.innerHTML = rows
-    .map((r) => {
-      const month = pickField(r, ["month", "Month", "date", "period"]) || "—";
-      const rain = toNum(pickField(r, ["rainfall_mm", "Rainfall (mm)", "rainfall", "rain_mm"]));
-      const inflow = toNum(pickField(r, ["inflow_mcm", "Inflow (MCM)", "inflow"]));
-      const release = toNum(pickField(r, ["release_mcm", "Release (MCM)", "release", "outflow_mcm"]));
-      const evap = toNum(pickField(r, ["evaporation_mcm", "Evaporation (MCM)", "evaporation", "evap_mcm"]));
-      const volume = toNum(pickField(r, ["volume_mcm", "Volume (MCM)", "volume", "storage_mcm"]));
-      const fullness = toNum(pickField(r, ["fullness_pct", "Fullness (%)", "fullness", "fill_pct"]));
-
-      return `
-        <tr>
-          <td>${month}</td>
-          <td>${fmt(rain, 1)}</td>
-          <td>${fmt(inflow, 1)}</td>
-          <td>${fmt(release, 1)}</td>
-          <td>${fmt(evap, 1)}</td>
-          <td>${fmt(volume, 1)}</td>
-          <td>${fmt(fullness, 1)}</td>
-        </tr>
-      `;
-    })
-    .join("");
-}
-
-/* --------------------------------------------------------------------------
-   Spatial Viewers (Leaflet Fallback + Cesium 3D Viewer)
-   -------------------------------------------------------------------------- */
-async function initMaps() {
-  const studyArea = await fetchJsonSafe(twinConfig.files.studyAreaGeoJson);
-  const waterPolygons = await fetchJsonSafe(twinConfig.files.waterPolygonsGeoJson);
-
-  // 1. Leaflet map for #reservoirMapOld (or fallback #reservoirMap)
-  const leafletTargetId = document.getElementById("reservoirMapOld")
-    ? "reservoirMapOld"
-    : null;
-
-  if (leafletTargetId && typeof L !== "undefined") {
-    const map = L.map(leafletTargetId).setView(twinConfig.defaultCenter, twinConfig.defaultZoom);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
-      maxZoom: 18
-    }).addTo(map);
-
-    const boundsGroup = L.featureGroup();
-
-    if (studyArea) {
-      const aoiLayer = L.geoJSON(studyArea, {
-        style: { color: "#38bdf8", weight: 2, fillOpacity: 0.06 }
-      }).addTo(map);
-      twinAppState.leafletLayers.studyArea = aoiLayer;
-      boundsGroup.addLayer(aoiLayer);
-    }
-
-    if (waterPolygons) {
-      const polyLayer = L.geoJSON(waterPolygons, {
-        style: { color: "#0ea5e9", weight: 1, fillColor: "#0284c7", fillOpacity: 0.35 }
-      }).addTo(map);
-      twinAppState.leafletLayers.waterPolygons = polyLayer;
-      boundsGroup.addLayer(polyLayer);
-    }
-
-    if (boundsGroup.getLayers().length > 0 && boundsGroup.getBounds().isValid()) {
-      map.fitBounds(boundsGroup.getBounds().pad(0.1));
-    }
-
-    twinAppState.leafletMap = map;
+  function lineDataset(label, data, color, extra = {}) {
+    return {
+      label,
+      data,
+      borderColor: color,
+      backgroundColor: color,
+      borderWidth: 2,
+      pointRadius: 2.5,
+      pointHoverRadius: 5,
+      tension: 0,          // straight segments: no implied values between months
+      spanGaps: false,
+      ...extra
+    };
   }
 
-  // 2. Cesium 3D Viewer for #reservoirMap
-  const cesiumEl = document.getElementById("reservoirMap");
-  if (cesiumEl && typeof Cesium !== "undefined") {
+
+  /* 7. Hero figures
+     ========================================================= */
+
+  function renderHero() {
+    const observed = state.water.filter(row => row.combined !== null);
+    const latest = observed[observed.length - 1];
+    const stats = summarise(observed.map(row => row.combined));
+    const first = state.water[0];
+    const last = state.water[state.water.length - 1];
+
+    if (latest) {
+      setText("heroLatest", `${format(latest.combined)} km²`);
+      setText("heroLatestMonth", latest.label);
+    }
+
+    if (stats && first && last) {
+      setText("heroMean", `${format(stats.mean)} km²`);
+      setText("heroMeanRange", `${first.label} to ${last.label}`);
+    }
+
+    if (state.water.length) {
+      const missing = state.water
+        .filter(row => row.combined === null)
+        .map(row => row.label);
+
+      setText("heroMonths", `${observed.length} of ${state.water.length}`);
+      setText(
+        "heroMonthsNote",
+        missing.length ? `No usable image: ${missing.join(", ")}` : "Complete record"
+      );
+    }
+
+    const fStart = state.forecast[0];
+    const fEnd = state.forecast[state.forecast.length - 1];
+
+    if (fStart && fEnd) {
+      const change = fEnd.value - fStart.value;
+      const percent = fStart.value !== 0 ? (change / fStart.value) * 100 : null;
+
+      setText("heroForecastLabel", `Forecast change, ${fStart.label} to ${fEnd.label}`);
+      setText("heroForecast", percent === null ? "—" : `${formatSigned(percent, 1)}%`);
+      setText(
+        "heroForecastNote",
+        `From ${format(fStart.value)} to ${format(fEnd.value)} km²`
+      );
+    }
+
+    const volumeRow = state.baseline[state.baseline.length - 1];
+
+    if (volumeRow) {
+      setText("heroVolumeLabel", `Scenario storage, ${volumeRow.label}`);
+      setText("heroVolume", `${format(volumeRow.volume)} MCM`);
+    }
+  }
+
+
+  /* 8. Observed water extent
+     ========================================================= */
+
+  function visibleWater() {
+    return state.year === "all"
+      ? state.water
+      : state.water.filter(row => String(row.year) === state.year);
+  }
+
+  function renderObserved() {
+    const rows = visibleWater();
+    const labels = rows.map(row => row.label);
+    const datasets = [];
+
+    if (state.series === "compare") {
+      datasets.push(lineDataset(
+        "Sentinel-2 (optical)",
+        rows.map(row => row.s2),
+        COLORS.s2
+      ));
+      datasets.push(lineDataset(
+        "Sentinel-1 (radar)",
+        rows.map(row => row.s1),
+        COLORS.s1,
+        { borderDash: [6, 4] }
+      ));
+    } else if (state.series === "combined") {
+      datasets.push(lineDataset(
+        "Combined",
+        rows.map(row => row.combined),
+        COLORS.combined,
+        { fill: "origin", backgroundColor: COLORS.combinedFill }
+      ));
+    } else if (state.series === "s2") {
+      datasets.push(lineDataset("Sentinel-2 (optical)", rows.map(row => row.s2), COLORS.s2));
+    } else {
+      datasets.push(lineDataset("Sentinel-1 (radar)", rows.map(row => row.s1), COLORS.s1));
+    }
+
+    upsertChart("observed", "observedChart", {
+      type: "line",
+      data: { labels, datasets },
+      options: baseOptions("Area (km²)")
+    });
+
+    renderObservedStats(rows);
+  }
+
+  function renderObservedStats(rows) {
+    if (!rows.length) {
+      setText("observedRange", "no records for this selection");
+      return;
+    }
+
+    setText("observedRange", `${rows[0].label} to ${rows[rows.length - 1].label}`);
+
+    const combined = summarise(rows.map(row => row.combined));
+
+    if (combined) {
+      const low = rows.find(row => row.combined === combined.min);
+      const high = rows.find(row => row.combined === combined.max);
+
+      setText("obsLow", `${format(combined.min)} km²`);
+      setText("obsLowMonth", low ? low.label : "");
+      setText("obsHigh", `${format(combined.max)} km²`);
+      setText("obsHighMonth", high ? high.label : "");
+      setText("obsMean", `${format(combined.mean)} km²`);
+      setText("obsMeanCount", `Across ${combined.count} observed months`);
+    } else {
+      setText("obsLow", "—");
+      setText("obsLowMonth", "");
+      setText("obsHigh", "—");
+      setText("obsHighMonth", "");
+      setText("obsMean", "—");
+      setText("obsMeanCount", "No observed months");
+    }
+
+    const total = rows.length;
+    const s2Count = rows.filter(row => row.s2 !== null).length;
+    const s1Count = rows.filter(row => row.s1 !== null).length;
+    const share = count => (total ? (count / total) * 100 : 0);
+
+    setText("s2Coverage", `${s2Count} of ${total} months`);
+    setText("s1Coverage", `${s1Count} of ${total} months`);
+    setBar("s2Bar", share(s2Count));
+    setBar("s1Bar", share(s1Count));
+  }
+
+  function populateYears() {
+    const select = document.getElementById("yearFilter");
+    if (!select) return;
+
+    const years = [...new Set(state.water.map(row => row.year))].sort((a, b) => a - b);
+
+    const allOption = document.createElement("option");
+    allOption.value = "all";
+    allOption.textContent = "All years";
+
+    const yearOptions = years.map(year => {
+      const option = document.createElement("option");
+      option.value = String(year);
+      option.textContent = String(year);
+      return option;
+    });
+
+    select.replaceChildren(allOption, ...yearOptions);
+    select.value = "all";
+  }
+
+
+  /* 9. Six-month forecast
+     ========================================================= */
+
+  function renderForecast() {
+    if (!state.forecast.length) {
+      notify("No forecast values were found in forecast_6month.csv.");
+      return;
+    }
+
+    const observed = state.water.slice(-12);
+    const future = state.forecast;
+
+    const labels = [
+      ...observed.map(row => row.label),
+      ...future.map(row => row.label)
+    ];
+
+    const observedValues = [
+      ...observed.map(row => row.combined),
+      ...future.map(() => null)
+    ];
+
+    const forecastValues = [
+      ...observed.map(() => null),
+      ...future.map(row => row.value)
+    ];
+
+    upsertChart("forecast", "forecastChart", {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          lineDataset("Observed, combined", observedValues, COLORS.combined, { borderWidth: 2 }),
+          lineDataset("Forecast", forecastValues, COLORS.forecast, {
+            borderWidth: 2.25,
+            borderDash: [7, 5],
+            pointRadius: 3.5
+          })
+        ]
+      },
+      options: baseOptions("Area (km²)")
+    });
+
+    const start = future[0];
+    const end = future[future.length - 1];
+    const change = end.value - start.value;
+    const percent = start.value !== 0 ? (change / start.value) * 100 : null;
+
+    setText("forecastStart", `${format(start.value)} km²`);
+    setText("forecastStartMonth", start.label);
+    setText("forecastEnd", `${format(end.value)} km²`);
+    setText("forecastEndMonth", end.label);
+    setText("forecastChange", `${formatSigned(change)} km²`);
+    setText(
+      "forecastChangeNote",
+      percent === null ? "" : `${formatSigned(percent, 1)}% from the starting value`
+    );
+  }
+
+
+  /* 10. Water-balance scenario
+     ========================================================= */
+
+  function renderBalance() {
+    if (!state.baseline.length) {
+      notify("No scenario values were found in twin_baseline.csv.");
+      return;
+    }
+
+    const rows = state.baseline;
+
+    upsertChart("balance", "balanceChart", {
+      type: "bar",
+      data: {
+        labels: rows.map(row => row.label),
+        datasets: [
+          {
+            type: "bar",
+            label: "Inflow (MCM)",
+            data: rows.map(row => row.inflow),
+            backgroundColor: COLORS.inflow,
+            borderRadius: 0,
+            order: 2
+          },
+          {
+            type: "line",
+            label: "Storage (MCM)",
+            data: rows.map(row => row.volume),
+            borderColor: COLORS.storage,
+            backgroundColor: COLORS.storage,
+            borderWidth: 2.25,
+            pointRadius: 3,
+            tension: 0,
+            order: 1
+          },
+          {
+            type: "line",
+            label: "Release (MCM)",
+            data: rows.map(row => row.release),
+            borderColor: COLORS.release,
+            backgroundColor: COLORS.release,
+            borderWidth: 1.75,
+            borderDash: [4, 4],
+            pointRadius: 0,
+            tension: 0,
+            order: 0
+          }
+        ]
+      },
+      options: baseOptions("Million cubic metres")
+    });
+  }
+
+  function renderBalanceTable() {
+    const body = document.getElementById("balanceBody");
+    if (!body) return;
+
+    if (!state.baseline.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "No scenario values are available.";
+      row.appendChild(cell);
+      body.replaceChildren(row);
+      return;
+    }
+
+    const rows = state.baseline.map(item => {
+      const tr = document.createElement("tr");
+      const cells = [
+        { text: item.label, header: true },
+        { text: format(item.rain, 1) },
+        { text: format(item.inflow, 2) },
+        { text: format(item.release, 2) },
+        { text: format(item.evap, 2) },
+        { text: format(item.volume, 2) },
+        { text: format(item.percent, 1) }
+      ];
+
+      cells.forEach(cell => {
+        const element = document.createElement(cell.header ? "th" : "td");
+        if (cell.header) element.scope = "row";
+        element.textContent = cell.text;
+        tr.appendChild(element);
+      });
+
+      return tr;
+    });
+
+    body.replaceChildren(...rows);
+  }
+
+
+  /* 11. Cesium 3D map
+     ========================================================= */
+
+  function rectangleFromGeoJSON(geojson) {
+    let west = Infinity;
+    let south = Infinity;
+    let east = -Infinity;
+    let north = -Infinity;
+
+    const walk = node => {
+      if (typeof node[0] === "number") {
+        const [x, y] = node;
+        west = Math.min(west, x);
+        east = Math.max(east, x);
+        south = Math.min(south, y);
+        north = Math.max(north, y);
+      } else {
+        node.forEach(walk);
+      }
+    };
+
+    const features = geojson.type === "FeatureCollection"
+      ? geojson.features
+      : [geojson];
+
+    features.forEach(feature => {
+      if (feature.geometry) walk(feature.geometry.coordinates);
+    });
+
+    if (!Number.isFinite(west)) return null;
+
+    return Cesium.Rectangle.fromDegrees(west, south, east, north);
+  }
+
+  function resetView() {
+    if (!viewer) return;
+
+    if (studyRectangle) {
+      viewer.camera.flyTo({ destination: studyRectangle, duration: 1.2 });
+    } else {
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(RESERVOIR.lng, RESERVOIR.lat, RESERVOIR.viewHeight),
+        duration: 1.2
+      });
+    }
+  }
+
+  function buildMonthChips(features) {
+    const container = document.getElementById("monthChips");
+    if (!container) return;
+
+    const seen = new Set();
+    const months = [];
+
+    features.forEach(feature => {
+      const key = feature.properties && feature.properties.month;
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        months.push({ key, area: feature.properties.area_km2 });
+      }
+    });
+
+    months.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+    state.monthAreas = {};
+    months.forEach(month => {
+      state.monthAreas[month.key] = month.area;
+    });
+
+    const buttons = months.map((month, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.value = month.key;
+      button.textContent = labelFromKey(month.key);
+      button.setAttribute("aria-pressed", String(index === 0));
+      return button;
+    });
+
+    container.replaceChildren(...buttons);
+    state.month = months.length ? months[0].key : null;
+  }
+
+  function setPolygonMonth(key) {
+    state.month = key;
+
+    if (polygonLayer) {
+      const now = Cesium.JulianDate.now();
+
+      polygonLayer.entities.values.forEach(entity => {
+        const props = entity.properties ? entity.properties.getValue(now) : {};
+        entity.show = props.month === key;
+      });
+    }
+
+    const area = state.monthAreas[key];
+    setText(
+      "polygonCaption",
+      `Water-extent polygon for ${labelFromKey(key)}: ${format(area)} km². ` +
+      "Satellite-derived and threshold-based, so treat the edges as approximate."
+    );
+  }
+
+  async function initMap() {
+    const host = document.getElementById("reservoirMap");
+    if (!host) return;
+
+    if (!window.Cesium) {
+      showMapMessage("The 3D viewer could not load. Check your connection to cdn.jsdelivr.net.");
+      return;
+    }
+
     try {
-      const viewer = new Cesium.Viewer("reservoirMap", {
-        animation: false,
-        timeline: false,
+      viewer = new Cesium.Viewer(host, {
         baseLayerPicker: false,
         geocoder: false,
+        animation: false,
+        timeline: false,
         sceneModePicker: false,
         navigationHelpButton: false,
         homeButton: false,
-        fullscreenButton: false
+        fullscreenButton: true,
+        infoBox: true,
+        selectionIndicator: true,
+        terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+        imageryProvider: new Cesium.OpenStreetMapImageryProvider({
+          url: "https://tile.openstreetmap.org/"
+        })
       });
+    } catch (error) {
+      console.error("Cesium viewer failed to start:", error);
+      showMapMessage("This browser cannot start the 3D viewer. WebGL support is required.");
+      return;
+    }
 
-      const dsGroup = [];
+    // Neutral base colour, so an unloaded basemap does not read as water.
+    viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#dfe7e6");
+    viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#dfe7e6");
 
-      if (studyArea) {
-        const aoiDs = await Cesium.GeoJsonDataSource.load(studyArea, {
-          stroke: Cesium.Color.CYAN.withAlpha(0.9),
-          fill: Cesium.Color.CYAN.withAlpha(0.08),
-          strokeWidth: 2
-        });
-        viewer.dataSources.add(aoiDs);
-        dsGroup.push(aoiDs);
+    viewer.entities.add({
+      name: RESERVOIR.name,
+      position: Cesium.Cartesian3.fromDegrees(RESERVOIR.lng, RESERVOIR.lat, 0),
+      point: {
+        pixelSize: 11,
+        color: Cesium.Color.fromCssColorString("#8fd8cf"),
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 2,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      },
+      label: {
+        text: RESERVOIR.name,
+        font: "600 14px 'Atkinson Hyperlegible', sans-serif",
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.fromCssColorString(COLORS.ink),
+        outlineWidth: 3,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        pixelOffset: new Cesium.Cartesian2(0, -14),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
       }
+    });
 
-      if (waterPolygons) {
-        const polyDs = await Cesium.GeoJsonDataSource.load(waterPolygons, {
-          stroke: Cesium.Color.DEEPSKYBLUE.withAlpha(0.85),
-          fill: Cesium.Color.DODGERBLUE.withAlpha(0.42),
-          strokeWidth: 1.5
-        });
-        viewer.dataSources.add(polyDs);
-        dsGroup.push(polyDs);
-      }
+    resetView();
 
-      if (dsGroup.length > 0) {
-        await viewer.flyTo(dsGroup[0]);
+    try {
+      const [studyGeo, polygonGeo] = await Promise.all([
+        loadJSON(FILES.studyArea),
+        loadJSON(FILES.polygons)
+      ]);
+
+      studyRectangle = rectangleFromGeoJSON(studyGeo);
+
+      studyLayer = await Cesium.GeoJsonDataSource.load(studyGeo, {
+        stroke: Cesium.Color.fromCssColorString(COLORS.s2),
+        fill: Cesium.Color.fromCssColorString(COLORS.s2).withAlpha(0.06),
+        strokeWidth: 2,
+        clampToGround: false
+      });
+      studyLayer.name = "Study area";
+      viewer.dataSources.add(studyLayer);
+
+      polygonLayer = await Cesium.GeoJsonDataSource.load(polygonGeo, {
+        stroke: Cesium.Color.fromCssColorString(COLORS.s2),
+        fill: Cesium.Color.fromCssColorString(COLORS.s2).withAlpha(0.55),
+        strokeWidth: 1.5,
+        clampToGround: false
+      });
+      polygonLayer.name = "Water extent";
+      viewer.dataSources.add(polygonLayer);
+
+      buildMonthChips(polygonGeo.features || []);
+
+      if (state.month) {
+        setPolygonMonth(state.month);
       } else {
-        viewer.camera.flyTo({
-          destination: Cesium.Cartesian3.fromDegrees(
-            twinConfig.defaultCenter[1],
-            twinConfig.defaultCenter[0],
-            35000
-          )
-        });
+        setText("polygonCaption", "No water-extent polygons were found.");
       }
 
-      twinAppState.cesiumViewer = viewer;
-    } catch {
-      // Keep spatial container clean if Cesium WebGL/asset initialization is unavailable
+      resetView();
+    } catch (error) {
+      console.error("Map layers failed to load:", error);
+      setText("polygonCaption", "The study area or water-extent polygons could not be loaded.");
     }
   }
-}
 
-/* --------------------------------------------------------------------------
-   Bootstrap
-   -------------------------------------------------------------------------- */
-async function initTwinApp() {
-  initNavigation();
-  initYearFilter();
 
-  const [waterRows, baselineRows, forecastRows] = await Promise.all([
-    parseCsvFile(twinConfig.files.waterMonthly),
-    parseCsvFile(twinConfig.files.twinBaseline),
-    parseCsvFile(twinConfig.files.forecast6m)
-  ]);
+  /* 12. Controls and navigation
+     ========================================================= */
 
-  twinAppState.waterRows = waterRows;
-  twinAppState.baselineRows = baselineRows;
-  twinAppState.forecastRows = forecastRows;
+  function bindSegmented(container, onChange) {
+    if (!container) return;
 
-  renderSnapshotAndCoverage();
-  renderWaterChart();
-  renderForecastSection();
-  renderBaselineTable();
-  await initMaps();
+    container.addEventListener("click", event => {
+      const button = event.target.closest("button[data-value]");
+      if (!button || !container.contains(button)) return;
 
-  if (!waterRows.length && !baselineRows.length && !forecastRows.length) {
-    showToast("Run via a local/static web server so CSV & GeoJSON files load.");
+      container.querySelectorAll("button[data-value]").forEach(item => {
+        item.setAttribute("aria-pressed", String(item === button));
+      });
+
+      onChange(button.dataset.value);
+    });
   }
-}
 
-document.addEventListener("DOMContentLoaded", initTwinApp);
+  function bindControls() {
+    bindSegmented($("#seriesToggle"), value => {
+      state.series = value;
+      renderObserved();
+    });
+
+    const yearSelect = document.getElementById("yearFilter");
+    if (yearSelect) {
+      yearSelect.addEventListener("change", () => {
+        state.year = yearSelect.value;
+        renderObserved();
+      });
+    }
+
+    bindSegmented(document.getElementById("monthChips"), key => {
+      setPolygonMonth(key);
+    });
+
+    const studyToggle = document.getElementById("layerStudy");
+    if (studyToggle) {
+      studyToggle.addEventListener("change", () => {
+        if (studyLayer) studyLayer.show = studyToggle.checked;
+      });
+    }
+
+    const waterToggle = document.getElementById("layerWater");
+    if (waterToggle) {
+      waterToggle.addEventListener("change", () => {
+        if (polygonLayer) polygonLayer.show = waterToggle.checked;
+      });
+    }
+
+    const resetButton = document.getElementById("resetView");
+    if (resetButton) {
+      resetButton.addEventListener("click", resetView);
+    }
+  }
+
+  function initSectionNav() {
+    const links = $$(".site-nav a");
+    if (!links.length || !("IntersectionObserver" in window)) return;
+
+    const linkById = {};
+    links.forEach(link => {
+      linkById[link.getAttribute("href").slice(1)] = link;
+    });
+
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        links.forEach(link => link.removeAttribute("aria-current"));
+        const active = linkById[entry.target.id];
+        if (active) active.setAttribute("aria-current", "true");
+      });
+    }, { rootMargin: "-40% 0px -55% 0px" });
+
+    Object.keys(linkById).forEach(id => {
+      const section = document.getElementById(id);
+      if (section) observer.observe(section);
+    });
+  }
+
+
+  /* 13. Rendering
+     ========================================================= */
+
+  function renderAll() {
+    renderHero();
+    renderObserved();
+    renderForecast();
+    renderBalance();
+    renderBalanceTable();
+  }
+
+
+  /* 14. Start
+     ========================================================= */
+
+  async function init() {
+    setupChartDefaults();
+    bindControls();
+    initSectionNav();
+
+    if (!window.Chart) {
+      notify("The chart library did not load. Charts are unavailable; tables still show the data.");
+    }
+
+    // The 3D map loads independently, so a map problem never blocks the charts.
+    initMap();
+
+    try {
+      const [waterRows, forecastRows, baselineRows] = await Promise.all([
+        loadCSV(FILES.water),
+        loadCSV(FILES.forecast),
+        loadCSV(FILES.baseline)
+      ]);
+
+      state.water = normaliseWater(waterRows);
+      state.forecast = normaliseForecast(forecastRows);
+      state.baseline = normaliseBaseline(baselineRows);
+
+      if (!state.water.length) {
+        throw new Error("No dated water-extent rows were found.");
+      }
+
+      populateYears();
+      renderAll();
+
+      console.info("TerraVita AquaTwin loaded.", {
+        waterMonths: state.water.length,
+        forecastMonths: state.forecast.length,
+        baselineMonths: state.baseline.length
+      });
+    } catch (error) {
+      console.error("Data loading failed:", error);
+      notify("Some data could not be loaded. Check that the data and geo folders sit next to index.html.");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
