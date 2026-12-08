@@ -1,772 +1,491 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Ujani Reservoir water extent from Sentinel-1 and Sentinel-2 imagery, with a six-month forecast, a storage scenario and a 3D map. A TerraVita research demonstration.">
+  <meta name="theme-color" content="#f4f6f5">
+  <title>Ujani Reservoir water extent | TerraVita AquaTwin</title>
 
-    <meta name="description" content="TerraVita AquaTwin — satellite-based Ujani Reservoir water monitoring and digital twin demonstration.">
-    <meta name="theme-color" content="#071522">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap">
 
-    <title>TerraVita AquaTwin | Ujani Reservoir Digital Twin</title>
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-        rel="stylesheet"
-    >
-
-    <!-- Leaflet CSS: temporary fallback -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-
-    <!-- CesiumJS 3D Viewer CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/Widgets/widgets.css">
-
-    <!-- Dashboard CSS -->
-    <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/Widgets/widgets.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-<div class="app-shell">
+  <a class="skip-link" href="#main">Skip to content</a>
 
-    <!-- ==========================================
-         SIDEBAR
-    =========================================== -->
-    <aside class="sidebar" id="sidebar">
+  <!-- ============================================================
+       SITE HEADER
+  ============================================================ -->
+  <header class="site-header">
+    <div class="container site-header__inner">
 
-        <a class="brand" href="#overview">
-            <span class="brand-mark">TV</span>
-            <span>
-                <strong>TERRAVITA</strong>
-                <small>GEOSPATIAL INTELLIGENCE</small>
-            </span>
-        </a>
+      <a class="wordmark" href="#top" aria-label="TerraVita AquaTwin, back to top">
+        <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" fill="#14212b"></rect>
+          <path d="M5 19 C9 12, 12 12, 16 19 S23 26, 27 13" fill="none" stroke="#8fd8cf" stroke-width="2.2" stroke-linecap="round"></path>
+        </svg>
+        <span class="wordmark__name">TerraVita <span>AquaTwin</span></span>
+      </a>
 
-        <div class="project-chip">
-            <span class="pulse"></span>
-            DIGITAL TWIN DEMO
+      <nav class="site-nav" aria-label="Sections">
+        <a href="#observed">Observed extent</a>
+        <a href="#forecast">Forecast</a>
+        <a href="#balance">Water balance</a>
+        <a href="#map">Map</a>
+        <a href="#method">Method</a>
+        <a href="#data">Data</a>
+      </nav>
+
+    </div>
+  </header>
+
+  <main id="main">
+
+    <div class="container">
+      <p class="notice-banner" id="notice" role="status" hidden></p>
+    </div>
+
+    <!-- ============================================================
+         HERO
+    ============================================================ -->
+    <section class="hero container" id="top" aria-labelledby="hero-title">
+
+      <h1 id="hero-title" class="hero__title">Ujani Reservoir water extent, 2021 to 2024</h1>
+
+      <p class="hero__lede">
+        Surface area of the reservoir in Maharashtra, India, estimated from
+        Sentinel-1 radar and Sentinel-2 optical satellite images. The site adds
+        a six-month extent forecast, a simplified storage scenario and a 3D map.
+      </p>
+
+      <dl class="figures">
+        <div>
+          <dt>Latest observed extent</dt>
+          <dd id="heroLatest">—</dd>
+          <small id="heroLatestMonth"></small>
         </div>
-
-        <nav class="nav" aria-label="Main navigation">
-            <a class="nav-link active" href="#overview">
-                <span>◫</span>
-                Overview
-            </a>
-            <a class="nav-link" href="#spatial">
-                <span>⌖</span>
-                Spatial Intelligence
-            </a>
-            <a class="nav-link" href="#water">
-                <span>≈</span>
-                Water Monitoring
-            </a>
-            <a class="nav-link" href="#twin">
-                <span>◷</span>
-                Digital Twin View
-            </a>
-            <a class="nav-link" href="#method">
-                <span>▤</span>
-                Methodology
-            </a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="side-note">
-                <span class="side-note-icon">i</span>
-                <div>
-                    <b>Research Demonstrator</b>
-                    <p>Not an operational reservoir or dam-safety system.</p>
-                </div>
-            </div>
-
-            <div class="sidebar-footer">
-                © 2026 TerraVita<br>
-                Environmental &amp; Geospatial Consultancy
-            </div>
+        <div>
+          <dt>Mean extent, combined</dt>
+          <dd id="heroMean">—</dd>
+          <small id="heroMeanRange"></small>
         </div>
+        <div>
+          <dt>Months with an observation</dt>
+          <dd id="heroMonths">—</dd>
+          <small id="heroMonthsNote"></small>
+        </div>
+        <div>
+          <dt id="heroForecastLabel">Forecast change</dt>
+          <dd id="heroForecast">—</dd>
+          <small id="heroForecastNote"></small>
+        </div>
+        <div>
+          <dt id="heroVolumeLabel">Scenario storage</dt>
+          <dd id="heroVolume">—</dd>
+          <small>Million cubic metres, from placeholder inputs</small>
+        </div>
+      </dl>
 
-    </aside>
+      <p class="notice">
+        <strong>Research demonstration.</strong>
+        Storage figures come from a scenario built on placeholder assumptions.
+        They are not measured reservoir levels. Do not use this site for dam
+        operation, flood warnings, water allocation or safety decisions.
+      </p>
 
-    <!-- ==========================================
-         MAIN CONTENT
-    =========================================== -->
-    <main class="main">
+    </section>
 
-        <!-- TOP NAVIGATION -->
-        <header class="topbar">
-            <button
-                class="menu-btn"
-                id="menuBtn"
-                type="button"
-                aria-label="Toggle navigation"
-                aria-controls="sidebar"
-                aria-expanded="false"
-            >
-                ☰
-            </button>
 
-            <div class="breadcrumb">
-                AquaTwin <span>/</span> Ujani Reservoir <span>/</span> Digital Twin
-            </div>
+    <!-- ============================================================
+         OBSERVED WATER EXTENT
+    ============================================================ -->
+    <section class="block" id="observed" aria-labelledby="observed-title">
+      <div class="container">
 
-            <div class="topbar-right">
-                <span class="status-dot"></span>
-                <span>PORTFOLIO DEMO</span>
-                <span class="topbar-divider"></span>
-                <span class="date-label">MAHARASHTRA, INDIA</span>
-            </div>
+        <header class="block__head">
+          <h2 id="observed-title">Observed water extent</h2>
+          <p>
+            Monthly surface area from satellite imagery. Months without a usable
+            image stay empty rather than being filled in.
+          </p>
         </header>
 
-        <!-- ==========================================
-             HERO SECTION
-        =========================================== -->
-        <section class="hero section" id="overview">
-            <div class="hero-content">
-                <div class="eyebrow">
-                    <span class="eyebrow-line"></span>
-                    SATELLITE + GIS + WATER MODELLING
-                </div>
-
-                <h1>
-                    Ujani Reservoir<br>
-                    <em>Digital Twin</em>
-                </h1>
-
-                <p class="hero-copy">
-                    A satellite-informed reservoir intelligence demonstrator combining monthly
-                    water-extent observations, rainfall context, and a water-balance baseline
-                    for structured analytical review.
-                </p>
-
-                <div class="hero-meta">
-                    <span>● Sentinel-1 &amp; Sentinel-2</span>
-                    <span>● CHIRPS rainfall context</span>
-                    <span>● Water-balance scenario</span>
-                </div>
+        <div class="controls">
+          <div class="controls__group">
+            <div class="segmented" id="seriesToggle" role="group" aria-label="Series to show">
+              <button type="button" data-value="compare" aria-pressed="true">Both sensors</button>
+              <button type="button" data-value="combined" aria-pressed="false">Combined</button>
+              <button type="button" data-value="s2" aria-pressed="false">Sentinel-2</button>
+              <button type="button" data-value="s1" aria-pressed="false">Sentinel-1</button>
             </div>
+          </div>
 
-            <div class="hero-art" aria-hidden="true">
-                <div class="orbit orbit-one"></div>
-                <div class="orbit orbit-two"></div>
+          <div class="controls__group">
+            <label for="yearFilter">Year</label>
+            <select id="yearFilter" class="select">
+              <option value="all">All years</option>
+            </select>
+          </div>
+        </div>
 
-                <div class="orbit-core">
-                    <span>UJANI</span>
-                    <b>水</b>
-                    <small>RESERVOIR SYSTEM</small>
-                </div>
+        <figure class="figure">
+          <div class="chart">
+            <canvas id="observedChart" role="img" aria-label="Line chart of monthly water-surface area from Sentinel-2 and Sentinel-1, in square kilometres. Gaps show months without a usable image."></canvas>
+          </div>
+          <figcaption>
+            Combined uses Sentinel-2 where an optical image was usable, and
+            Sentinel-1 radar otherwise. Empty months are gaps, not zeros.
+            Showing <span id="observedRange">—</span>.
+          </figcaption>
+        </figure>
 
-                <div class="orbit-label label-a">
-                    SATELLITE<br>
-                    <b>OBSERVATION</b>
-                </div>
+        <dl class="stats">
+          <div class="stat">
+            <dt>Lowest, combined</dt>
+            <dd id="obsLow">—</dd>
+            <small id="obsLowMonth"></small>
+          </div>
+          <div class="stat">
+            <dt>Highest, combined</dt>
+            <dd id="obsHigh">—</dd>
+            <small id="obsHighMonth"></small>
+          </div>
+          <div class="stat">
+            <dt>Average, combined</dt>
+            <dd id="obsMean">—</dd>
+            <small id="obsMeanCount"></small>
+          </div>
+        </dl>
 
-                <div class="orbit-label label-b">
-                    SPATIAL<br>
-                    <b>INTELLIGENCE</b>
-                </div>
+        <div class="coverage">
+          <div>
+            <div class="coverage__head">
+              <span>Sentinel-2 optical coverage</span>
+              <b id="s2Coverage">—</b>
             </div>
-        </section>
-
-        <!-- ==========================================
-             KPI SECTION
-        =========================================== -->
-        <section class="section" id="snapshot">
-            <div class="section-heading">
-                <div>
-                    <div class="eyebrow">PROJECT SNAPSHOT</div>
-                    <h2>Monitoring at a glance</h2>
-                </div>
-
-                <span class="period-tag">
-                    OBSERVATION PERIOD · JAN 2021 – DEC 2024
-                </span>
+            <div class="bar" aria-hidden="true"><span id="s2Bar"></span></div>
+          </div>
+          <div>
+            <div class="coverage__head">
+              <span>Sentinel-1 radar coverage</span>
+              <b id="s1Coverage">—</b>
             </div>
-
-            <div class="kpi-grid">
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Sentinel-2 Images</span>
-                        <span class="kpi-icon teal">S2</span>
-                    </div>
-                    <strong id="s2Images">—</strong>
-                    <small>Monthly image count total</small>
-                </article>
-
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Sentinel-1 Images</span>
-                        <span class="kpi-icon blue">S1</span>
-                    </div>
-                    <strong id="s1Images">—</strong>
-                    <small>Monthly image count total</small>
-                </article>
-
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Water Observations</span>
-                        <span class="kpi-icon violet">↗</span>
-                    </div>
-                    <strong id="monthCount">—</strong>
-                    <small>Monthly records in dataset</small>
-                </article>
-
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Baseline End Volume</span>
-                        <span class="kpi-icon amber">M³</span>
-                    </div>
-                    <strong id="endVolume">—</strong>
-                    <small>Scenario output · MCM</small>
-                </article>
-            </div>
-        </section>
-
-        <!-- ==========================================
-             SPATIAL INTELLIGENCE & COVERAGE
-        =========================================== -->
-        <section class="section grid-two" id="spatial">
-            <!-- RESERVOIR MAP -->
-            <article class="panel map-panel">
-                <div class="panel-heading">
-                    <div>
-                        <div class="eyebrow">SPATIAL INTELLIGENCE</div>
-                        <h2>Reservoir Location View</h2>
-                    </div>
-
-                    <span class="live-label">
-                        <i></i> MAP
-                    </span>
-                </div>
-
-                <div
-                    id="reservoirMapOld"
-                    role="application"
-                    aria-label="Reservoir location map"
-                ></div>
-
-                <div class="map-caption">
-                    <span class="map-legend"></span>
-                    Approximate Ujani Reservoir map view
-                    <span class="caption-muted">
-                        · Study boundary loaded from GeoJSON when available
-                    </span>
-                </div>
-            </article>
-
-            <!-- DATA COVERAGE -->
-            <article class="panel insight-panel">
-                <div class="eyebrow">DATA COVERAGE</div>
-                <h2>Satellite Observation Record</h2>
-
-                <p class="panel-copy">
-                    Monthly satellite-derived water-area estimates are available for the
-                    observation period. Missing values are retained as gaps rather than
-                    being silently interpolated.
-                </p>
-
-                <!-- SENTINEL-2 COVERAGE -->
-                <div class="coverage-row">
-                    <div>
-                        <span class="coverage-name">
-                            <i class="dot s2"></i>
-                            Sentinel-2 Optical
-                        </span>
-                        <b id="s2Coverage">—</b>
-                    </div>
-                    <div class="coverage-track">
-                        <span id="s2CoverageBar" class="coverage-fill s2-fill"></span>
-                    </div>
-                </div>
-
-                <!-- SENTINEL-1 COVERAGE -->
-                <div class="coverage-row">
-                    <div>
-                        <span class="coverage-name">
-                            <i class="dot s1"></i>
-                            Sentinel-1 Radar
-                        </span>
-                        <b id="s1Coverage">—</b>
-                    </div>
-                    <div class="coverage-track">
-                        <span id="s1CoverageBar" class="coverage-fill s1-fill"></span>
-                    </div>
-                </div>
-
-                <!-- INTERPRETATION -->
-                <div class="insight-callout">
-                    <b>Analytical Note</b>
-                    <p>
-                        Optical water detection can be limited by monsoon cloud cover,
-                        whereas radar observations penetrate clouds but remain sensitive to
-                        surface wind roughening and thresholding.
-                    </p>
-                </div>
-            </article>
-        </section>
-
-        <!-- ==========================================
-             WATER EXTENT ANALYTICS
-        =========================================== -->
-        <section class="section" id="water">
-            <div class="section-heading">
-                <div>
-                    <div class="eyebrow">SATELLITE MONITORING</div>
-                    <h2>Water Extent Analytics</h2>
-                    <p class="section-subtitle">
-                        Monthly water-surface area estimates from the satellite dataset.
-                    </p>
-                </div>
-
-                <div class="chart-actions">
-                    <select id="yearFilter" aria-label="Filter observations by year">
-                        <option value="all">All years</option>
-                        <option value="2021">2021</option>
-                        <option value="2022">2022</option>
-                        <option value="2023">2023</option>
-                        <option value="2024">2024</option>
-                    </select>
-
-                    <a class="text-link" href="data/water_extent_monthly.csv" download>
-                        Download CSV ↗
-                    </a>
-                </div>
-            </div>
-
-            <div class="panel chart-panel">
-                <div class="chart-title-row">
-                    <div>
-                        <b>Monthly Water Extent</b>
-                        <small>Area (km²) · Sentinel-1 vs Sentinel-2</small>
-                    </div>
-
-                    <div class="chart-legend">
-                        <span><i class="dot s2"></i> Sentinel-2</span>
-                        <span><i class="dot s1"></i> Sentinel-1</span>
-                    </div>
-                </div>
-
-                <div class="chart-wrap">
-                    <canvas id="waterChart" aria-label="Monthly water extent chart"></canvas>
-                </div>
-
-                <div class="chart-foot">
-                    <span id="waterRange">Loading observation range…</span>
-                    <span>Missing monthly values shown as gaps</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- ==========================================
-             SIX-MONTH FORECAST
-        =========================================== -->
-        <section class="section" id="forecast">
-            <div class="panel dashboard-section">
-                <div class="panel-header">
-                    <div>
-                        <div class="eyebrow">PREDICTIVE ANALYTICS</div>
-                        <h2 class="panel-title">Six-Month Water Extent Forecast</h2>
-                        <p class="panel-description">
-                            Model-generated trajectory of reservoir surface area in km².
-                        </p>
-                    </div>
-
-                    <span class="panel-tag">FORECAST MODEL</span>
-                </div>
-
-                <div class="scenario-grid">
-                    <div class="scenario-metric">
-                        <span>Starting Forecast</span>
-                        <strong id="forecastStart">—</strong>
-                    </div>
-
-                    <div class="scenario-metric">
-                        <span>Final Forecast</span>
-                        <strong id="forecastEnd">—</strong>
-                    </div>
-
-                    <div class="scenario-metric">
-                        <span>Forecast Change</span>
-                        <strong id="forecastChange">—</strong>
-                    </div>
-
-                    <div class="scenario-metric">
-                        <span>Forecast Period</span>
-                        <strong>6 Months</strong>
-                    </div>
-                </div>
-
-                <div class="chart-container">
-                    <canvas id="forecastChart" aria-label="Six-month water extent forecast chart"></canvas>
-                </div>
-
-                <p class="panel-description forecast-note">
-                    Model-generated forecast representing predicted surface water area rather
-                    than gauged reservoir storage or verified future operating conditions.
-                </p>
-            </div>
-        </section>
-
-        <!-- ==========================================
-             DIGITAL TWIN ANALYTICAL VIEW SECTION
-        =========================================== -->
-        <section class="section twin-section" id="twin" aria-label="Digital Twin Analytical View">
-            <div class="twin-page-heading">
-                <div>
-                    <div class="eyebrow">TERRAVITA DIGITAL TWIN · ANALYTICAL VIEW</div>
-                    <h2>Ujani Reservoir Intelligence Workspace</h2>
-                    <p>
-                        Integrated spatial viewport, multi-layer telemetry, and analytical
-                        diagnostics across observation, baseline, and scenario states.
-                    </p>
-                </div>
-
-                <span class="twin-status">
-                    <i></i> RESEARCH DEMONSTRATOR
-                </span>
-            </div>
-
-            <!-- Analytical Summary Strip -->
-            <div class="kpi-grid twin-kpi-strip">
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Twin State</span>
-                        <span class="kpi-icon teal">TWIN</span>
-                    </div>
-                    <strong id="twinStateLabel">Baseline Calibrated</strong>
-                    <small>Observation + balance alignment</small>
-                </article>
-
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Spatial Layers</span>
-                        <span class="kpi-icon blue">GIS</span>
-                    </div>
-                    <strong>AOI + Extent</strong>
-                    <small>GeoJSON boundary &amp; polygons</small>
-                </article>
-
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Temporal Span</span>
-                        <span class="kpi-icon violet">4Y</span>
-                    </div>
-                    <strong>2021 – 2024</strong>
-                    <small>Monthly satellite &amp; scenario series</small>
-                </article>
-
-                <article class="kpi-card">
-                    <div class="kpi-top">
-                        <span>Analytical Scope</span>
-                        <span class="kpi-icon amber">QA</span>
-                    </div>
-                    <strong>Gap-Preserved</strong>
-                    <small>No silent gap interpolation</small>
-                </article>
-            </div>
-
-            <!-- 3-Column Analytical Workspace -->
-            <div class="twin-workspace">
-
-                <!-- LEFT: DATA LAYERS & ANALYTICAL CONTROLS -->
-                <aside class="twin-side-panel">
-                    <div class="twin-panel-heading">
-                        <span>01 / DATA LAYERS &amp; SCOPE</span>
-                    </div>
-
-                    <div class="twin-layer-group">
-                        <small>GEOGRAPHIC DATA</small>
-
-                        <div class="twin-layer-item">
-                            <span class="layer-dot boundary"></span>
-                            <span>Study boundary</span>
-                            <b>GEOJSON</b>
-                        </div>
-
-                        <div class="twin-layer-item">
-                            <span class="layer-dot water"></span>
-                            <span>Water extent</span>
-                            <b>GEOJSON</b>
-                        </div>
-                    </div>
-
-                    <div class="twin-layer-group">
-                        <small>SATELLITE ANALYSIS</small>
-
-                        <div class="twin-layer-item">
-                            <span class="layer-dot optical"></span>
-                            <span>Sentinel-2</span>
-                            <b>CSV</b>
-                        </div>
-
-                        <div class="twin-layer-item">
-                            <span class="layer-dot radar"></span>
-                            <span>Sentinel-1</span>
-                            <b>CSV</b>
-                        </div>
-                    </div>
-
-                    <div class="twin-layer-group">
-                        <small>MODEL OUTPUTS</small>
-
-                        <div class="twin-layer-item">
-                            <span class="layer-dot forecast"></span>
-                            <span>Water forecast</span>
-                            <b>CSV</b>
-                        </div>
-
-                        <div class="twin-layer-item">
-                            <span class="layer-dot simulation"></span>
-                            <span>Water balance</span>
-                            <b>CSV</b>
-                        </div>
-                    </div>
-
-                    <div class="twin-side-note">
-                        <b>Analytical Lens</b>
-                        <p>
-                            Pair spatial extent layers with monthly optical/radar series and
-                            water-balance records to inspect seasonal shifts and model assumptions.
-                        </p>
-                    </div>
-                </aside>
-
-                <!-- CENTRE: PRIMARY SPATIAL VIEW -->
-                <main class="twin-map-area">
-                    <div class="twin-map-toolbar">
-                        <div>
-                            <small>SPATIAL VIEWPORT</small>
-                            <h3>Ujani Reservoir</h3>
-                        </div>
-
-                        <span class="engine-label">
-                            CESIUM · 3D VIEWER
-                        </span>
-                    </div>
-
-                    <div
-                        id="reservoirMap"
-                        role="application"
-                        aria-label="Interactive map showing Ujani Reservoir"
-                    ></div>
-
-                    <div class="twin-map-footer">
-                        <span>Study area: Ujani Reservoir, Maharashtra, India</span>
-                        <span>Spatial + tabular twin synchronized</span>
-                    </div>
-                </main>
-
-                <!-- RIGHT: ANALYTICAL INSPECTOR -->
-                <aside class="twin-side-panel twin-inspector">
-                    <div class="twin-panel-heading">
-                        <span>02 / ANALYTICAL INSPECTOR</span>
-                    </div>
-
-                    <div class="inspector-block">
-                        <small>OPTICAL SENSOR</small>
-                        <h3>Sentinel-2 Coverage</h3>
-                        <div class="inspector-value" id="twinS2Coverage">—</div>
-                        <div class="coverage-track">
-                            <span id="twinS2CoverageBar" class="coverage-fill s2-fill"></span>
-                        </div>
-                    </div>
-
-                    <div class="inspector-block">
-                        <small>RADAR SENSOR</small>
-                        <h3>Sentinel-1 Coverage</h3>
-                        <div class="inspector-value" id="twinS1Coverage">—</div>
-                        <div class="coverage-track">
-                            <span id="twinS1CoverageBar" class="coverage-fill s1-fill"></span>
-                        </div>
-                    </div>
-
-                    <div class="inspector-block">
-                        <small>DIAGNOSTIC INTERPRETATION</small>
-                        <p>
-                            Compare seasonal water-extent fluctuations against rainfall, inflow,
-                            release, and evaporation terms in the baseline water-balance table.
-                        </p>
-                    </div>
-
-                    <div class="inspector-block">
-                        <small>DATA INTEGRITY RULE</small>
-                        <p>
-                            Missing monthly observations remain uninterpolated gaps so coverage
-                            limits stay transparent during review.
-                        </p>
-                    </div>
-                </aside>
-
-            </div>
-
-            <!-- BOTTOM: TEMPORAL & SCENARIO ANALYSIS BAR -->
-            <div class="twin-timeline-panel">
-                <div>
-                    <small>03 / TEMPORAL &amp; SCENARIO ANALYSIS</small>
-                    <h3>Historical Observation Timeline</h3>
-                    <p>
-                        Multi-year water extent tracking across January 2021 – December 2024
-                        alongside six-month baseline simulation outputs.
-                    </p>
-                </div>
-
-                <div class="timeline-period">
-                    <span>2021</span>
-                    <span>2022</span>
-                    <span>2023</span>
-                    <span>2024</span>
-                </div>
-
-                <div class="timeline-message">
-                    Use the year filter above in Water Extent Analytics and cross-check
-                    monthly volumes in the Digital Twin Baseline table below.
-                </div>
-            </div>
-        </section>
-
-        <!-- ==========================================
-             BASELINE DATA TABLE
-        =========================================== -->
-        <section class="section" id="baseline">
-            <div class="section-heading">
-                <div>
-                    <div class="eyebrow">BASELINE OUTPUT TABLE</div>
-                    <h2>Six-Month Digital Twin Record</h2>
-                    <p class="section-subtitle">
-                        Values loaded directly from the twin_baseline.csv dataset.
-                    </p>
-                </div>
-
-                <a class="text-link" href="data/twin_baseline.csv" download>
-                    Download Baseline ↗
-                </a>
-            </div>
-
-            <div class="panel table-panel">
-                <div class="table-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Month</th>
-                                <th>Rainfall (mm)</th>
-                                <th>Inflow (MCM)</th>
-                                <th>Release (MCM)</th>
-                                <th>Evaporation (MCM)</th>
-                                <th>Volume (MCM)</th>
-                                <th>Fullness (%)</th>
-                            </tr>
-                        </thead>
-
-                        <tbody id="baselineTable">
-                            <tr>
-                                <td colspan="7">Loading baseline data…</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- ==========================================
-             METHODOLOGY & LIMITATIONS
-        =========================================== -->
-        <section class="section" id="method">
-            <div class="section-heading">
-                <div>
-                    <div class="eyebrow">TRANSPARENCY &amp; REPRODUCIBILITY</div>
-                    <h2>Methodology &amp; Limitations</h2>
-                </div>
-            </div>
-
-            <div class="method-grid">
-                <article class="method-card">
-                    <span class="method-number">01</span>
-                    <h3>Satellite Observations</h3>
-                    <p>
-                        Monthly water extent is presented from Sentinel-2 optical and
-                        Sentinel-1 radar outputs rather than reprocessing raw imagery in
-                        the browser.
-                    </p>
-                </article>
-
-                <article class="method-card">
-                    <span class="method-number">02</span>
-                    <h3>Rainfall Context</h3>
-                    <p>
-                        Rainfall and inflow reflect supplied baseline dataset inputs/outputs
-                        rather than a live hydrological telemetry stream.
-                    </p>
-                </article>
-
-                <article class="method-card">
-                    <span class="method-number">03</span>
-                    <h3>Digital Twin Baseline</h3>
-                    <p>
-                        Storage, release, and evaporation represent scenario outputs where
-                        model assumptions and parameters materially shape results.
-                    </p>
-                </article>
-
-                <article class="method-card">
-                    <span class="method-number">04</span>
-                    <h3>Forecast &amp; Model Limitations</h3>
-                    <p>
-                        Forecasts and GeoAI outputs depend on underlying datasets and model
-                        assumptions; predicted extent is not measured storage.
-                    </p>
-                </article>
-            </div>
-
-            <div class="disclaimer">
-                <b>Important Use Limitation</b>
-                <p>
-                    This portfolio demonstrator uses satellite-derived observations and
-                    simplified model outputs. Storage values are not measured reservoir
-                    levels and must not be used for dam operations, flood warnings, water
-                    allocation, infrastructure safety, or operational decisions.
-                </p>
-            </div>
-        </section>
-
-        <!-- ==========================================
-             FOOTER
-        =========================================== -->
-        <footer class="footer">
-            <div class="brand mini">
-                <span class="brand-mark">TV</span>
-                <span>
-                    <strong>TERRAVITA</strong>
-                    <small>ENVIRONMENTAL &amp; GEOSPATIAL CONSULTANCY</small>
-                </span>
-            </div>
-
-            <span>Satellite data → GIS → Modelling → Insights</span>
-            <span>© 2026 TerraVita</span>
-        </footer>
-
-    </main>
-
-</div>
-
-<!-- ==========================================
-     TOAST NOTIFICATION
-=========================================== -->
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-<!-- ==========================================
-     JAVASCRIPT LIBRARIES
-=========================================== -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-<script>
-    window.CESIUM_BASE_URL =
-        "https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/";
-</script>
-<script src="https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/Cesium.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-<script src="app.js" defer></script>
+            <div class="bar bar--s1" aria-hidden="true"><span id="s1Bar"></span></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ============================================================
+         FORECAST
+    ============================================================ -->
+    <section class="block" id="forecast" aria-labelledby="forecast-title">
+      <div class="container">
+
+        <header class="block__head">
+          <h2 id="forecast-title">Six-month extent forecast</h2>
+          <p>
+            Model output for January to June 2025, shown after the last twelve
+            observed months. It predicts surface area. It is not a measured
+            storage level or a verified future condition.
+          </p>
+        </header>
+
+        <figure class="figure">
+          <div class="chart">
+            <canvas id="forecastChart" role="img" aria-label="Line chart of the last twelve observed months and the six-month water-extent forecast, in square kilometres."></canvas>
+          </div>
+          <figcaption>
+            Solid line: observed, combined. Dashed line: model forecast.
+          </figcaption>
+        </figure>
+
+        <dl class="stats">
+          <div class="stat">
+            <dt>Starting value</dt>
+            <dd id="forecastStart">—</dd>
+            <small id="forecastStartMonth"></small>
+          </div>
+          <div class="stat">
+            <dt>Final value</dt>
+            <dd id="forecastEnd">—</dd>
+            <small id="forecastEndMonth"></small>
+          </div>
+          <div class="stat">
+            <dt>Change over the period</dt>
+            <dd id="forecastChange">—</dd>
+            <small id="forecastChangeNote"></small>
+          </div>
+        </dl>
+
+        <p class="note">
+          Forecasts depend on the supplied series and model assumptions. Read
+          the trend as a model result, not as a prediction for operations.
+        </p>
+
+      </div>
+    </section>
+
+
+    <!-- ============================================================
+         WATER BALANCE
+    ============================================================ -->
+    <section class="block" id="balance" aria-labelledby="balance-title">
+      <div class="container">
+
+        <header class="block__head">
+          <h2 id="balance-title">Water balance scenario</h2>
+          <p>
+            A simplified monthly balance: rainfall and inflow in, release and
+            evaporation out. Release follows a placeholder policy, and depth,
+            capacity and catchment area are assumed. Read these figures as a
+            scenario, not as measurements.
+          </p>
+        </header>
+
+        <figure class="figure">
+          <div class="chart chart--short">
+            <canvas id="balanceChart" role="img" aria-label="Bar and line chart of monthly inflow, storage and release in million cubic metres for January to June 2025."></canvas>
+          </div>
+          <figcaption>
+            Inflow and release in million cubic metres (MCM) per month. Storage
+            is the running volume in the scenario.
+          </figcaption>
+        </figure>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <caption>Scenario values, January to June 2025</caption>
+            <thead>
+              <tr>
+                <th scope="col">Month</th>
+                <th scope="col">Rainfall (mm)</th>
+                <th scope="col">Inflow (MCM)</th>
+                <th scope="col">Release (MCM)</th>
+                <th scope="col">Evaporation (MCM)</th>
+                <th scope="col">Storage (MCM)</th>
+                <th scope="col">Fullness (%)</th>
+              </tr>
+            </thead>
+            <tbody id="balanceBody">
+              <tr><td colspan="7">Loading scenario values…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ============================================================
+         3D MAP
+    ============================================================ -->
+    <section class="block" id="map" aria-labelledby="map-title">
+      <div class="container">
+
+        <header class="block__head">
+          <h2 id="map-title">Reservoir map</h2>
+          <p>
+            A 3D view of the study area with satellite-derived water-extent
+            polygons. Choose a month to show its polygon on its own.
+          </p>
+        </header>
+
+        <div class="map-controls">
+          <div class="toggles" role="group" aria-label="Map layers">
+            <label class="check">
+              <input type="checkbox" id="layerStudy" checked>
+              Study area
+            </label>
+            <label class="check">
+              <input type="checkbox" id="layerWater" checked>
+              Water extent
+            </label>
+          </div>
+
+          <div class="controls__group">
+            <div class="segmented segmented--months" id="monthChips" role="group" aria-label="Water-extent month"></div>
+            <button type="button" class="button" id="resetView">Reset view</button>
+          </div>
+        </div>
+
+        <div class="map-frame">
+          <div id="reservoirMap" role="application" aria-label="3D map of Ujani Reservoir and its study area"></div>
+          <p class="map-message" id="mapMessage" hidden></p>
+        </div>
+
+        <p class="map-caption" id="polygonCaption">Loading water-extent polygons…</p>
+
+      </div>
+    </section>
+
+
+    <!-- ============================================================
+         METHOD
+    ============================================================ -->
+    <section class="block" id="method" aria-labelledby="method-title">
+      <div class="container">
+
+        <header class="block__head">
+          <h2 id="method-title">Method and limits</h2>
+          <p>How each figure is produced, and where it stops being reliable.</p>
+        </header>
+
+        <div class="method">
+          <article>
+            <h3>Satellite observations</h3>
+            <p>
+              Water area comes from a Sentinel-2 normalised water index with a
+              fixed threshold, applied to cloud-masked monthly composites.
+              Sentinel-1 radar backscatter fills months when optical images are
+              unusable. Threshold choice, cloud, wind and rough water all affect
+              the mask.
+            </p>
+          </article>
+
+          <article>
+            <h3>Rainfall and inflow</h3>
+            <p>
+              Observed rainfall is monthly catchment rainfall from CHIRPS. The
+              scenario uses average rainfall as an input. It is not a live
+              rainfall feed.
+            </p>
+          </article>
+
+          <article>
+            <h3>Storage scenario</h3>
+            <p>
+              Storage is a monthly water balance with assumed depth, capacity and
+              catchment area, plus a placeholder release policy. It is a scenario
+              for comparison, not a measurement or a forecast of reservoir level.
+            </p>
+          </article>
+
+          <article>
+            <h3>Forecast and model outputs</h3>
+            <p>
+              The six-month forecast and the classifier experiments in the
+              notebooks are model outputs. They depend on the supplied series and
+              assumptions. Predicted area is not equivalent to measured storage.
+            </p>
+          </article>
+        </div>
+
+        <p class="notice">
+          <strong>Use limits.</strong>
+          This is a portfolio demonstrator built on public satellite data and
+          simplified model outputs. It must not be used for dam operation, flood
+          warnings, water allocation, infrastructure safety or other operational
+          decisions.
+        </p>
+
+      </div>
+    </section>
+
+
+    <!-- ============================================================
+         DATA FILES
+    ============================================================ -->
+    <section class="block" id="data" aria-labelledby="data-title">
+      <div class="container">
+
+        <header class="block__head">
+          <h2 id="data-title">Data files</h2>
+          <p>
+            Every chart and table on this page is built from these files. Each
+            one can be downloaded.
+          </p>
+        </header>
+
+        <div class="table-wrap">
+          <table class="data-table data-table--files">
+            <caption class="visually-hidden">Data files used by this viewer</caption>
+            <thead>
+              <tr>
+                <th scope="col">File</th>
+                <th scope="col">Contents</th>
+                <th scope="col"><span class="visually-hidden">Download</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="file-name">water_extent_monthly.csv</span></td>
+                <td>Monthly water area from Sentinel-2 and Sentinel-1, January 2021 to December 2024</td>
+                <td><a class="text-link" href="data/water_extent_monthly.csv" download>Download<span class="visually-hidden"> water_extent_monthly.csv</span></a></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">twin_baseline.csv</span></td>
+                <td>Six-month water-balance scenario, January to June 2025</td>
+                <td><a class="text-link" href="data/twin_baseline.csv" download>Download<span class="visually-hidden"> twin_baseline.csv</span></a></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">forecast_6month.csv</span></td>
+                <td>Six-month water-extent forecast, January to June 2025</td>
+                <td><a class="text-link" href="data/forecast_6month.csv" download>Download<span class="visually-hidden"> forecast_6month.csv</span></a></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">model_dataset.csv</span></td>
+                <td>Monthly model inputs and water area used in the notebooks</td>
+                <td><a class="text-link" href="data/model_dataset.csv" download>Download<span class="visually-hidden"> model_dataset.csv</span></a></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">study_area.geojson</span></td>
+                <td>Study area boundary, a 10 km box around the reservoir centre</td>
+                <td><a class="text-link" href="geo/study_area.geojson" download>Download<span class="visually-hidden"> study_area.geojson</span></a></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">water_extent_polygons.geojson</span></td>
+                <td>Water-extent polygons for six selected months</td>
+                <td><a class="text-link" href="geo/water_extent_polygons.geojson" download>Download<span class="visually-hidden"> water_extent_polygons.geojson</span></a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+
+  <!-- ============================================================
+       FOOTER
+  ============================================================ -->
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <p>
+        <strong>TerraVita</strong> Environmental &amp; Geospatial Consultancy
+      </p>
+      <p>
+        Satellite data, GIS, modelling and insight. Sentinel data by Copernicus,
+        rainfall by CHIRPS, basemap by OpenStreetMap contributors.
+        © 2026 TerraVita.
+      </p>
+    </div>
+  </footer>
+
+
+  <!-- ============================================================
+       SCRIPTS
+       Each library is loaded once, at a pinned version.
+  ============================================================ -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <script>
+    window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/";
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/Cesium.js"></script>
+
+  <script src="app.js" defer></script>
 
 </body>
 </html>
