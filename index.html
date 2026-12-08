@@ -588,102 +588,209 @@
         <!-- ==========================================
              DIGITAL TWIN
         =========================================== -->
-        <section class="section grid-two" id="twin">
+       
+<!-- ==========================================
+     DIGITAL TWIN WORKSPACE
+=========================================== -->
+<section class="section twin-section" id="spatial">
 
-            <!-- STORAGE SCENARIO -->
-            <article class="panel chart-panel">
+    <div class="twin-page-heading">
+        <div>
+            <div class="eyebrow">TERRAVITA DIGITAL TWIN</div>
+            <h1>Ujani Reservoir Intelligence</h1>
+            <p>
+                Interactive geospatial monitoring, historical analysis
+                and water-resource simulation.
+            </p>
+        </div>
 
-                <div class="panel-heading">
+        <span class="twin-status">
+            <i></i> RESEARCH DEMONSTRATOR
+        </span>
+    </div>
 
-                    <div>
-                        <div class="eyebrow">WATER-BALANCE MODEL</div>
-                        <h2>Baseline Storage Scenario</h2>
-                    </div>
+    <div class="twin-workspace">
 
-                    <span class="scenario-tag">
-                        SCENARIO · NOT MEASURED
-                    </span>
+        <!-- LEFT: DATA AND LAYER PANEL -->
+        <aside class="twin-side-panel">
 
+            <div class="twin-panel-heading">
+                <span>01 / DATA LAYERS</span>
+            </div>
+
+            <div class="twin-layer-group">
+                <small>GEOGRAPHIC DATA</small>
+
+                <div class="twin-layer-item">
+                    <span class="layer-dot boundary"></span>
+                    <span>Study boundary</span>
+                    <b>GEOJSON</b>
                 </div>
 
-                <p class="panel-copy">
-                    The uploaded six-month baseline output.
-                    Values reflect the assumptions and parameters
-                    used in the model, not observed live
-                    reservoir storage.
+                <div class="twin-layer-item">
+                    <span class="layer-dot water"></span>
+                    <span>Water extent</span>
+                    <b>GEOJSON</b>
+                </div>
+            </div>
+
+            <div class="twin-layer-group">
+                <small>SATELLITE ANALYSIS</small>
+
+                <div class="twin-layer-item">
+                    <span class="layer-dot optical"></span>
+                    <span>Sentinel-2</span>
+                    <b>CSV</b>
+                </div>
+
+                <div class="twin-layer-item">
+                    <span class="layer-dot radar"></span>
+                    <span>Sentinel-1</span>
+                    <b>CSV</b>
+                </div>
+            </div>
+
+            <div class="twin-layer-group">
+                <small>MODEL OUTPUTS</small>
+
+                <div class="twin-layer-item">
+                    <span class="layer-dot forecast"></span>
+                    <span>Water forecast</span>
+                    <b>CSV</b>
+                </div>
+
+                <div class="twin-layer-item">
+                    <span class="layer-dot simulation"></span>
+                    <span>Water balance</span>
+                    <b>CSV</b>
+                </div>
+            </div>
+
+            <div class="twin-side-note">
+                <b>Layer controls</b>
+                <p>
+                    Interactive visibility controls will be connected
+                    when the 3D map is implemented.
                 </p>
+            </div>
 
-                <div class="chart-wrap compact">
+        </aside>
 
-                    <canvas
-                        id="volumeChart"
-                        aria-label="Baseline storage scenario chart"
-                    ></canvas>
 
+        <!-- CENTRE: RESERVOIR VIEW -->
+        <main class="twin-map-area">
+
+            <div class="twin-map-toolbar">
+
+                <div>
+                    <small>SPATIAL ENVIRONMENT</small>
+                    <h2>Ujani Reservoir</h2>
                 </div>
 
+                <span class="engine-label">
+                    3D ENGINE · NEXT STEP
+                </span>
 
-                <!-- SCENARIO METRICS -->
-                <div class="metric-strip">
+            </div>
 
-                    <div>
-                        <small>Ending Volume</small>
-                        <b id="scenarioVolume">—</b>
-                    </div>
+            <!-- KEEP THIS ID FOR EXISTING LEAFLET CODE -->
+            <div
+                id="reservoirMap"
+                role="application"
+                aria-label="Interactive map showing Ujani Reservoir"
+            ></div>
 
-                    <div>
-                        <small>Ending Fullness</small>
-                        <b id="scenarioFull">—</b>
-                    </div>
+            <div class="twin-map-footer">
+                <span>Study area: Ujani Reservoir, Maharashtra, India</span>
+                <span>Existing map preserved during redesign</span>
+            </div>
 
-                    <div>
-                        <small>Period</small>
-                        <b>6 months</b>
-                    </div>
+        </main>
 
+
+        <!-- RIGHT: DATA INSPECTOR -->
+        <aside class="twin-side-panel twin-inspector">
+
+            <div class="twin-panel-heading">
+                <span>02 / DATA INSPECTOR</span>
+            </div>
+
+            <div class="inspector-block">
+                <small>OPTICAL OBSERVATIONS</small>
+                <h3>Sentinel-2</h3>
+                <div class="inspector-value" id="s2Coverage">—</div>
+
+                <div class="coverage-track">
+                    <span
+                        id="s2CoverageBar"
+                        class="coverage-fill s2-fill"
+                    ></span>
                 </div>
+            </div>
 
-            </article>
+            <div class="inspector-block">
+                <small>RADAR OBSERVATIONS</small>
+                <h3>Sentinel-1</h3>
+                <div class="inspector-value" id="s1Coverage">—</div>
 
-
-            <!-- RAINFALL -->
-            <article class="panel chart-panel">
-
-                <div class="panel-heading">
-
-                    <div>
-                        <div class="eyebrow">RAINFALL CONTEXT</div>
-                        <h2>Baseline Rainfall & Inflow</h2>
-                    </div>
-
-                    <span class="scenario-tag">
-                        MODEL INPUTS
-                    </span>
-
+                <div class="coverage-track">
+                    <span
+                        id="s1CoverageBar"
+                        class="coverage-fill s1-fill"
+                    ></span>
                 </div>
+            </div>
 
-                <p class="panel-copy">
-                    Monthly rainfall and derived inflow values
-                    included in the provided baseline file.
+            <div class="inspector-block">
+                <small>INTERPRETATION</small>
+                <p>
+                    Optical water detection can be affected by cloud
+                    cover. Radar observations provide complementary
+                    information and can be influenced by wind and
+                    surface conditions.
                 </p>
+            </div>
 
-                <div class="chart-wrap compact">
+            <div class="inspector-block">
+                <small>DATA QUALITY</small>
+                <p>
+                    Missing observations remain gaps. They are not
+                    silently interpolated.
+                </p>
+            </div>
 
-                    <canvas
-                        id="rainChart"
-                        aria-label="Monthly rainfall and inflow chart"
-                    ></canvas>
+        </aside>
 
-                </div>
+    </div>
 
-                <div class="chart-foot">
-                    <span>Rainfall: mm</span>
-                    <span>Inflow: MCM</span>
-                </div>
 
-            </article>
+    <!-- BOTTOM: HISTORICAL TIMELINE WORKSPACE -->
+    <div class="twin-timeline-panel">
 
-        </section>
+        <div>
+            <small>03 / TEMPORAL INTELLIGENCE</small>
+            <h2>Historical Observation Timeline</h2>
+            <p>
+                Historical water extent observations:
+                January 2021 – December 2024.
+            </p>
+        </div>
+
+        <div class="timeline-period">
+            <span>2021</span>
+            <span>2022</span>
+            <span>2023</span>
+            <span>2024</span>
+        </div>
+
+        <div class="timeline-message">
+            Historical chart and interactive month selection
+            will be connected in the timeline integration step.
+        </div>
+
+    </div>
+
+</section>
 
 
         <!-- ==========================================
