@@ -1176,70 +1176,86 @@ function updateScenario() {
 }
 
 
-/* =========================================================
-   20. LEAFLET MAP
-========================================================= */
+
+/* 20. CESIUM 3D DIGITAL TWIN */
 
 function initializeMap() {
+    const mapContainer = document.getElementById("reservoirMap");
 
-  const mapElement = $("#reservoirMap");
-
-  if (!mapElement || typeof L === "undefined") {
-
-    console.warn("Map element or Leaflet library not found.");
-
-    return;
-
-  }
-
-  map = L.map("reservoirMap", {
-
-    zoomControl: true,
-
-    scrollWheelZoom: true
-
-  }).setView(
-
-    [
-      CONFIG.reservoir.lat,
-      CONFIG.reservoir.lng
-    ],
-
-    CONFIG.reservoir.zoom
-
-  );
-
-  L.tileLayer(
-
-    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-
-    {
-
-      maxZoom: 19,
-
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-
+    if (!mapContainer) {
+        console.error("3D map container #reservoirMap was not found.");
+        return;
     }
 
-  ).addTo(map);
+    if (typeof Cesium === "undefined") {
+        console.error("CesiumJS is not loaded. Check index.html scripts.");
+        return;
+    }
 
-  L.marker([
+    // Prevent initializing the viewer more than once
+    if (map) {
+        return;
+    }
 
-    CONFIG.reservoir.lat,
-    CONFIG.reservoir.lng
+    map = new Cesium.Viewer("reservoirMap", {
+        imageryProvider: new Cesium.OpenStreetMapImageryProvider({
+            url: "https://tile.openstreetmap.org/"
+        }),
 
-  ])
+        terrainProvider: new Cesium.EllipsoidTerrainProvider(),
 
-    .addTo(map)
+        baseLayerPicker: false,
+        geocoder: false,
+        animation: false,
+        timeline: false,
+        navigationHelpButton: false,
+        sceneModePicker: false,
+        fullscreenButton: false,
+        homeButton: true,
+        infoBox: true,
+        selectionIndicator: true
+    });
 
-    .bindPopup(
-      `<strong>${CONFIG.reservoir.name}</strong><br>Demo study location`
-    );
+    // Set the initial camera view over Ujani Reservoir
+    map.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(
+            CONFIG.reservoir.lng,
+            CONFIG.reservoir.lat,
+            35000
+        ),
+        duration: 2
+    });
 
-  loadOptionalGeoJSON();
+    // Add reservoir location marker
+    map.entities.add({
+        name: "Ujani Reservoir",
+        position: Cesium.Cartesian3.fromDegrees(
+            CONFIG.reservoir.lng,
+            CONFIG.reservoir.lat,
+            0
+        ),
+        point: {
+            pixelSize: 10,
+            color: Cesium.Color.CYAN,
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 2
+        },
+        label: {
+            text: "Ujani Reservoir",
+            font: "14px sans-serif",
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 3,
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -14)
+        }
+    });
 
+    // Load existing project GeoJSON files
+    loadOptionalGeoJSON();
 }
+
 
 
 /* =========================================================
