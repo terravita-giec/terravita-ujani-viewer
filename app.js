@@ -1196,7 +1196,9 @@ function initializeMap() {
     if (map) {
         return;
     }
-
+    console.log("Initializing Cesium...");
+    console.log("Cesium version:", Cesium.VERSION);
+    console.log("Map container:", mapContainer);
     map = new Cesium.Viewer("reservoirMap", {
         imageryProvider: new Cesium.OpenStreetMapImageryProvider({
             url: "https://tile.openstreetmap.org/"
