@@ -902,9 +902,9 @@ h3 {
 
 #reservoirMap {
     width: 100%;
-    height: 350px;
-    min-height: 280px;
-
+    height: 100%;
+    min-height: 500px;
+    position: relative;
     overflow: hidden;
 
     background: #142d40;
@@ -2096,7 +2096,7 @@ select:focus-visible {
 .twin-map-area #reservoirMap {
     width: 100%;
     height: 570px;
-    min-height: 350px;
+    min-height: 500px;
     border-radius: 9px;
     background: #0a1a28;
 }
