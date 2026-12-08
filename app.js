@@ -1217,7 +1217,13 @@ function initializeMap() {
         infoBox: true,
         selectionIndicator: true
     });
-
+   // Refresh viewer dimensions after initialization
+setTimeout(() => {
+    if (map) {
+        map.resize();
+        map.scene.requestRender();
+    }
+}, 500);
     // Set the initial camera view over Ujani Reservoir
     map.camera.flyTo({
         destination: Cesium.Cartesian3.fromDegrees(
