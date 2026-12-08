@@ -1217,14 +1217,22 @@ function initializeMap() {
         infoBox: true,
         selectionIndicator: true
     });
-   // Refresh viewer dimensions after initialization
-setTimeout(() => {
-    if (map) {
-        map.resize();
+  // Refresh Cesium viewer when Digital Twin becomes visible
+function refreshCesiumViewer() {
+    if (!map) return;
+
+    setTimeout(() => {
+        map.forceResize();
         map.scene.requestRender();
+    }, 300);
+}
+ // Refresh the 3D viewer when the Digital Twin tab opens
+window.addEventListener("hashchange", () => {
+    if (window.location.hash === "#twin") {
+        refreshCesiumViewer();
     }
-}, 500);
-    // Set the initial camera view over Ujani Reservoir
+});
+   // Set the initial camera view over Ujani Reservoir
     map.camera.flyTo({
         destination: Cesium.Cartesian3.fromDegrees(
             CONFIG.reservoir.lng,
