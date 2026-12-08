@@ -1204,7 +1204,7 @@ function initializeMap() {
             url: "https://tile.openstreetmap.org/"
         }),
 
-        terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+        terrainProvider: new Cesium.EllipsoidTerrainProvider(),,
 
         baseLayerPicker: false,
         geocoder: false,
