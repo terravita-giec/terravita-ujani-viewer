@@ -1016,12 +1016,8 @@
 ></div>
 
 
-<!-- ==========================================
-     JAVASCRIPT LIBRARIES
-=========================================== -->
 
-<!-- Leaflet: temporary fallback -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- JAVASCRIPT LIBRARIES -->
 
 <!-- Cesium configuration -->
 <script>
@@ -1032,18 +1028,14 @@
 <!-- Cesium 3D library -->
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.127/Build/Cesium/Cesium.js"></script>
 
-<!-- Existing dashboard libraries -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-
-<!-- Your application -->
-<script src="app.js" defer></script>
-
-<!-- Chart.js -->
+<!-- Chart.js - load only once -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<!-- PapaParse -->
+
+<!-- PapaParse - load only once -->
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 
+<!-- TerraVita dashboard -->
+<script src="app.js" defer></script>
 
 </body>
 </html>
