@@ -73,7 +73,7 @@ let filteredWaterData = [];
 
 let charts = {};
 
-let map = null;
+let map = null; // Cesium Viewer
 let studyAreaLayer = null;
 let waterPolygonLayer = null;
 
